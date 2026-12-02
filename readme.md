@@ -3,7 +3,8 @@
 
 ## Introduction
 
-By Emmie Riendeau In Major League Baseball, pitching effectiveness is
+By Emmie Riendeau 
+In Major League Baseball, pitching effectiveness is
 often evaluated through velocity, despite the many other factors that
 contribute to a successful pitch. Using 2024 MLB Statcast data, this
 project explores what makes a pitch effective in a two-strike count. The
