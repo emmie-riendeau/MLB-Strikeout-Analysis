@@ -1,0 +1,270 @@
+---
+title: "MLB Pitching Analysis"
+format: gfm
+---
+## Introduction
+By Emmie Riendeau
+In Major League Baseball, pitching effectiveness is often evaluated through velocity, despite the many other factors that contribute to a successful pitch. Using 2024 MLB Statcast data, this project explores what makes a pitch effective in a two-strike count. The analysis focuses on fastball velocity, pitch selection, and arm angle before incorporating multiple pitch characteristics into a predictive model. The objective is to identify patterns in pitching performance, challenge the emphasis placed on velocity, and explore how baseball analytics can inform more effective pitching strategies.
+
+## Data Preparation and Cleaning
+Pandas and NumPy were imported for data manipulation and numerical calculations, while Matplotlib and Seaborn were used for data visualization. The dataset was examined for missing values and filtered to include relevant pitch characteristics and pitches thrown in two-strike counts. Missing values were removed as needed for each analysis to maintain data quality while retaining as many observations as possible.
+``` {python}
+import numpy as np
+import matplotlib.pyplot as plt
+import seaborn as sns
+
+import pandas as pd
+import zipfile
+
+with zipfile.ZipFile(r"C:\Users\emmie\Downloads\nwds-k.zip") as data:
+    print(data.namelist())
+    df = pd.read_csv(data.open("train.csv"))
+    print(df.head())
+print(df.shape)
+print(df.columns)
+df.info()
+print(df.describe())
+print(df["pitch_type"].value_counts())
+print(df["k"].value_counts())
+print(df.isnull().sum())
+
+print(df.duplicated().sum())
+
+pitches = df[df["strikes"] == 2].copy()
+
+pitches = pitches.dropna(subset=["pitch_type", "release_speed", "k"])
+
+print(pitches.shape)
+
+print(pitches.isnull().sum())
+
+print(pitches["k"].value_counts())
+
+pitches.head()
+sns.set_theme(style="whitegrid")
+
+plt.rcParams["figure.figsize"] = (10, 6)
+plt.rcParams["axes.titlesize"] = 15
+plt.rcParams["axes.labelsize"] = 12
+```
+
+## Question 1: Does Fastball Velocity Influence Strikeout Effectiveness?
+This analysis examines the relationship between fastball velocity and strikeout effectiveness to determine whether throwing harder increases the likelihood of a strikeout.
+```{python}
+fastballs = pitches[pitches["pitch_type"] == "FF"].copy()
+
+print(fastballs.shape)
+print(fastballs["release_speed"].describe())
+
+overall_rate = fastballs["k"].mean() * 100
+
+print("Overall Strikeout Percentage:", round(overall_rate, 2))
+
+
+plt.figure(figsize=(10, 6))
+
+sns.histplot(
+    data=fastballs,
+    x="release_speed",
+    bins=30,
+    kde=True,
+    color="steelblue"
+)
+
+plt.title("Distribution of Four-Seam Fastball Velocity")
+plt.xlabel("Velocity (MPH)")
+plt.ylabel("Number of Pitches")
+plt.show()
+```
+
+
+``` {python}
+fastballs["velocity"]=fastballs["release_speed"].round()
+velocity_heatmap = fastballs.pivot_table(
+    index="velocity",
+    columns="balls",
+    values="k",
+    aggfunc="mean"
+) * 100
+
+heatmap_counts = fastballs.pivot_table(
+    index="velocity",
+    columns="balls",
+    values="k",
+    aggfunc="count"
+)
+
+velocity_heatmap = velocity_heatmap.where(heatmap_counts >= 100)
+
+velocity_heatmap = velocity_heatmap.dropna(how="all")
+
+velocity_heatmap = velocity_heatmap.sort_index(ascending=False)
+
+plt.figure(figsize=(9, 10))
+
+sns.heatmap(
+    velocity_heatmap,
+    annot=True,
+    fmt=".1f",
+    cmap="YlGnBu",
+    linewidths=0.5,
+    cbar_kws={"label": "Strikeout Percentage (%)"}
+)
+
+plt.title("Strikeout Effectiveness by Velocity and Count")
+plt.xlabel("Number of Balls (Two Strikes)")
+plt.ylabel("Velocity (MPH)")
+plt.show()
+
+
+print("Correlation Between Velocity and Strikeouts:")
+
+print(fastballs[["release_speed", "k"]].corr())
+
+velocity_summary = fastballs.groupby("velocity")["k"].mean() * 100
+
+velocity_summary = velocity_summary.reset_index()
+
+velocity_summary.columns = ["velocity", "strikeout_pct"]
+
+print("Most Effective Fastball Velocities:")
+
+print(velocity_summary.sort_values(
+    "strikeout_pct", ascending=False
+).head(5))
+
+print("Least Effective Fastball Velocities:")
+
+print(velocity_summary.sort_values(
+    "strikeout_pct", ascending=True
+).head(5))
+```
+## Analysis and Findings
+The histogram shows an approximately normal distribution of four-seam fastball velocities, with most pitches falling between 92 and 98 MPH and a peak around 95 MPH. The heatmap reveals that higher velocities generally correspond with higher strikeout percentages, particularly between 98 and 100 MPH. The highest strikeout percentage of 26.8% occurred at 99 MPH in a 1–2 count, while the lowest was 9.5% at 89 MPH in the same count. However, strikeout effectiveness varies across different counts, and the correlation of 0.046 indicates a very weak positive relationship overall. Although higher velocity may provide an advantage, it is not a strong predictor of strikeout success on its own. These findings highlight the importance of considering additional pitch characteristics, such as movement, location, and release mechanics, when evaluating pitching effectiveness.
+
+## Question 2: Are Pitchers Using Their Most Effective Pitches in Two-Strike Counts?
+Pitch selection plays an important role in a pitcher's approach to securing a strikeout. Comparing pitch usage with strikeout percentages helps identify whether pitchers frequently rely on their most effective pitches.
+```{python}
+import squarify
+
+strikeout_pct = pitches.groupby("pitch_type")["k"].mean() * 100
+
+pitch_count = pitches.groupby("pitch_type")["k"].count()
+
+pitch_summary = pd.DataFrame({
+    "strikeout_pct": strikeout_pct,
+    "pitch_count": pitch_count
+})
+
+pitch_summary = pitch_summary.reset_index()
+
+pitch_summary = pitch_summary[pitch_summary["pitch_count"] >= 100]
+
+pitch_summary = pitch_summary.sort_values("strikeout_pct", ascending=False)
+
+print(pitch_summary)
+
+
+plt.figure(figsize=(10, 6))
+
+sns.barplot(
+    data=pitch_summary,
+    x="strikeout_pct",
+    y="pitch_type",
+    color="steelblue"
+)
+
+plt.title("Strikeout Effectiveness by Pitch Type")
+plt.xlabel("Strikeout Percentage (%)")
+plt.ylabel("Pitch Type")
+plt.show()
+
+two_strikes = df[df["strikes"] == 2]
+
+pitch_usage = two_strikes["pitch_type"].value_counts(normalize=True) * 100
+
+strikeout_pct = two_strikes.groupby("pitch_type")["k"].mean() * 100
+
+plt.figure(figsize=(10, 6))
+
+plt.scatter(pitch_usage, strikeout_pct.reindex(pitch_usage.index))
+
+for pitch in pitch_usage.index:
+    plt.text(pitch_usage[pitch], strikeout_pct[pitch], pitch)
+
+plt.title("Pitch Usage vs. Strikeout Effectiveness")
+plt.xlabel("Pitch Usage (%)")
+plt.ylabel("Strikeout Percentage (%)")
+plt.show()
+```
+## Analysis and Findings
+The bar chart shows that slurves, knuckle curves, and sliders had the highest strikeout percentages, ranging from 21% to 22%. However, the scatterplot shows that four-seam fastballs were the most frequently thrown pitch despite having a lower strikeout percentage of approximately 18%. Sliders were both frequently used and effective at generating strikeouts. These findings suggest that pitchers do not always rely on their most effective pitches and may benefit from adjusting their pitch selection in two-strike counts.
+
+## Question 3: How Does Arm Angle Influence Strikeout Effectiveness Across Different Pitch Types?
+This analysis explores the relationship between arm angle and strikeout effectiveness across the five most frequently thrown pitch types.
+``` {python}
+arm_data = pitches.dropna(subset=["arm_angle"]).copy()
+
+arm_data["angle"] = (arm_data["arm_angle"] / 10).round() * 10
+
+top_pitches = arm_data["pitch_type"].value_counts().head(5).index
+
+arm_data = arm_data[arm_data["pitch_type"].isin(top_pitches)]
+
+arm_summary = arm_data.groupby(["pitch_type", "angle"])["k"].agg(["mean", "count"]).reset_index()
+
+arm_summary = arm_summary[arm_summary["count"] >= 100]
+
+arm_summary["strikeout_pct"] = arm_summary["mean"] * 100
+
+plt.figure(figsize=(10, 6))
+
+sns.lineplot(data=arm_summary, x="angle", y="strikeout_pct",
+             hue="pitch_type", marker="o")
+
+plt.title("Strikeout Percentage by Arm Angle and Pitch Type")
+plt.xlabel("Arm Angle (Degrees)")
+plt.ylabel("Strikeout Percentage (%)")
+plt.legend(title="Pitch Type")
+plt.show()
+```
+## Analysis and Findings
+The graph shows that strikeout effectiveness varies by both arm angle and pitch type. Sliders (SL) generally produced the highest strikeout percentages, reaching approximately 23% at a 0-degree arm angle. Changeups (CH) showed noticeable improvement as arm angle increased from 10 to 60 degrees, with strikeout percentages rising from approximately 13% to 21%. Four-seam fastballs (FF), however, were most effective at a 0-degree arm angle. These findings suggest that there is no universally optimal arm angle. Instead, pitchers may benefit from identifying release mechanics that complement their specific pitch types.
+
+## Question 4: Can Pitch Characteristics Predict a Strikeout? 
+A logistic regression model is used to evaluate whether velocity, spin rate, arm angle, pitch movement, and ball count can collectively predict strikeout outcomes.
+``` {python}
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score, confusion_matrix
+
+features = ["release_speed", "release_spin_rate", "arm_angle",
+            "pfx_x", "pfx_z", "balls"]
+
+model_data = pitches.dropna(subset=features + ["k"])
+
+X = model_data[features]
+y = model_data["k"]
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.30, random_state=42
+)
+
+model = LogisticRegression(max_iter=1000)
+
+model.fit(X_train, y_train)
+
+predictions = model.predict(X_test)
+
+print("Model Accuracy:", accuracy_score(y_test, predictions))
+
+print("Baseline Accuracy:", y_test.value_counts(normalize=True).max())
+
+print("Confusion Matrix:")
+print(confusion_matrix(y_test, predictions))
+```
+## Analysis and Findings
+The logistic regression model achieved an accuracy of 80.89%, which was identical to the baseline accuracy. Although this initially appears to be a strong result, the confusion matrix reveals that the model predicted every pitch as a non-strikeout, failing to correctly identify any of the 9,537 actual strikeouts. This demonstrates how accuracy can be misleading when the dataset is imbalanced. The model, as currently configured, is ineffective at predicting strikeouts. Future improvements could include addressing class imbalance, adjusting the classification threshold, and incorporating additional variables such as pitch location, batter tendencies, and pitch sequencing.
+
+## Conclusion
+This project shows that strikeout effectiveness depends on more than just velocity. Although faster pitches generally had higher strikeout percentages, the overall relationship was weak. Pitch selection and arm angle also played important roles, with effectiveness varying across different pitch types. The logistic regression model struggled to predict strikeouts, suggesting that additional factors, such as pitch location and batter tendencies, should be considered. Ultimately, pitchers may benefit more from developing a well-rounded pitch arsenal and optimizing their individual strengths than from prioritizing velocity alone.
